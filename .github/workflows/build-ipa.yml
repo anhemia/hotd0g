@@ -1,0 +1,49 @@
+name: Build unsigned IPA
+
+on:
+  # Manual trigger: Actions tab -> "Build unsigned IPA" -> "Run workflow"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (unsigned, device build)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project poc/hotd0g.xcodeproj \
+            -scheme hotd0g \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Locate built app
+        id: app
+        run: |
+          APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" -type d -name "hotd0g.app" | head -n 1)
+          echo "path=$APP" >> "$GITHUB_OUTPUT"
+          test -n "$APP"
+
+      - name: Package into IPA
+        run: |
+          mkdir -p Payload
+          cp -R "${{ steps.app.outputs.path }}" Payload/
+          zip -qry hotd0g-unsigned.ipa Payload
+          ls -lh hotd0g-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotd0g-unsigned-ipa
+          path: hotd0g-unsigned.ipa
+          if-no-files-found: error
